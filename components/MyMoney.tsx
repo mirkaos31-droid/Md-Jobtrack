@@ -1,36 +1,144 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  Wallet, ArrowUpRight, ArrowDownRight, Plus, Trash2, Calendar, 
-  Tag, CreditCard, PieChart, ShieldAlert, Check, DollarSign, 
-  ChevronLeft, ChevronRight, Filter, Search, Repeat, Sparkles, TrendingUp, TrendingDown, Layers
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Wallet,
+  ArrowUpRight,
+  ArrowDownRight,
+  Plus,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  Repeat,
+  X,
+  RotateCcw,
 } from 'lucide-react';
 import { MoneyTransaction, TransactionType, TransactionCategory } from '../types';
+import { formatLocalIsoDate, getPayPeriodKeyForDate, getPayPeriodRange } from '../services/dateService';
 
 interface MyMoneyProps {
   transactions: MoneyTransaction[];
   onSaveTransactions: (updated: MoneyTransaction[]) => void;
 }
 
-export const CATEGORY_CONFIG: Record<string, { label: string; icon: string; color: string; bg: string; type: 'income' | 'expense' | 'both' }> = {
-  stipendio: { label: 'Stipendio', icon: '💼', color: 'text-emerald-500', bg: 'bg-emerald-500/10 border-emerald-500/20', type: 'income' },
-  extra_lavoro: { label: 'Extra & Turni', icon: '⚡', color: 'text-cyan-500', bg: 'bg-cyan-500/10 border-cyan-500/20', type: 'income' },
-  altre_entrate: { label: 'Altre Entrate', icon: '🎁', color: 'text-teal-500', bg: 'bg-teal-500/10 border-teal-500/20', type: 'income' },
-  casa_bollette: { label: 'Casa & Bollette', icon: '🏠', color: 'text-blue-500', bg: 'bg-blue-500/10 border-blue-500/20', type: 'expense' },
-  spesa_cibo: { label: 'Spesa & Cibo', icon: '🛒', color: 'text-amber-500', bg: 'bg-amber-500/10 border-amber-500/20', type: 'expense' },
-  trasporti_auto: { label: 'Trasporti & Auto', icon: '🚗', color: 'text-indigo-500', bg: 'bg-indigo-500/10 border-indigo-500/20', type: 'expense' },
-  svago_tempo_libero: { label: 'Svago & Ristoranti', icon: '🎉', color: 'text-purple-500', bg: 'bg-purple-500/10 border-purple-500/20', type: 'expense' },
-  salute_benessere: { label: 'Salute & Benessere', icon: '💊', color: 'text-rose-500', bg: 'bg-rose-500/10 border-rose-500/20', type: 'expense' },
-  shopping: { label: 'Shopping', icon: '🛍️', color: 'text-pink-500', bg: 'bg-pink-500/10 border-pink-500/20', type: 'expense' },
-  risparmi_investimenti: { label: 'Risparmi & Fondo', icon: '🐷', color: 'text-emerald-400', bg: 'bg-emerald-400/10 border-emerald-400/20', type: 'both' },
-  abbonamenti: { label: 'Abbonamenti & Servizi', icon: '📱', color: 'text-sky-500', bg: 'bg-sky-500/10 border-sky-500/20', type: 'expense' },
-  altro: { label: 'Altro', icon: '📦', color: 'text-slate-400', bg: 'bg-slate-500/10 border-slate-500/20', type: 'both' },
+export const CATEGORY_CONFIG: Record<
+  string,
+  {
+    label: string;
+    icon: string;
+    color: string;
+    barColor: string;
+    softBg: string;
+    type: 'income' | 'expense' | 'both';
+  }
+> = {
+  stipendio: {
+    label: 'Stipendio',
+    icon: '💼',
+    color: 'text-emerald-700 dark:text-emerald-300',
+    barColor: 'bg-emerald-500/80 dark:bg-emerald-400/80',
+    softBg: 'bg-emerald-500/10 dark:bg-emerald-400/10',
+    type: 'income',
+  },
+  extra_lavoro: {
+    label: 'Extra & Turni',
+    icon: '⚡',
+    color: 'text-sky-700 dark:text-sky-300',
+    barColor: 'bg-sky-500/80 dark:bg-sky-400/80',
+    softBg: 'bg-sky-500/10 dark:bg-sky-400/10',
+    type: 'income',
+  },
+  altre_entrate: {
+    label: 'Altre Entrate',
+    icon: '🎁',
+    color: 'text-teal-700 dark:text-teal-300',
+    barColor: 'bg-teal-500/80 dark:bg-teal-400/80',
+    softBg: 'bg-teal-500/10 dark:bg-teal-400/10',
+    type: 'income',
+  },
+  casa_bollette: {
+    label: 'Casa & Bollette',
+    icon: '🏠',
+    color: 'text-indigo-700 dark:text-indigo-300',
+    barColor: 'bg-indigo-500/80 dark:bg-indigo-400/80',
+    softBg: 'bg-indigo-500/10 dark:bg-indigo-400/10',
+    type: 'expense',
+  },
+  spesa_cibo: {
+    label: 'Spesa & Cibo',
+    icon: '🛒',
+    color: 'text-amber-700 dark:text-amber-300',
+    barColor: 'bg-amber-500/80 dark:bg-amber-400/80',
+    softBg: 'bg-amber-500/10 dark:bg-amber-400/10',
+    type: 'expense',
+  },
+  trasporti_auto: {
+    label: 'Trasporti & Auto',
+    icon: '🚗',
+    color: 'text-blue-700 dark:text-blue-300',
+    barColor: 'bg-blue-500/80 dark:bg-blue-400/80',
+    softBg: 'bg-blue-500/10 dark:bg-blue-400/10',
+    type: 'expense',
+  },
+  svago_tempo_libero: {
+    label: 'Svago & Ristoranti',
+    icon: '🎉',
+    color: 'text-violet-700 dark:text-violet-300',
+    barColor: 'bg-violet-500/80 dark:bg-violet-400/80',
+    softBg: 'bg-violet-500/10 dark:bg-violet-400/10',
+    type: 'expense',
+  },
+  salute_benessere: {
+    label: 'Salute & Benessere',
+    icon: '💊',
+    color: 'text-rose-700 dark:text-rose-300',
+    barColor: 'bg-rose-500/80 dark:bg-rose-400/80',
+    softBg: 'bg-rose-500/10 dark:bg-rose-400/10',
+    type: 'expense',
+  },
+  shopping: {
+    label: 'Shopping',
+    icon: '🛍️',
+    color: 'text-pink-700 dark:text-pink-300',
+    barColor: 'bg-pink-500/80 dark:bg-pink-400/80',
+    softBg: 'bg-pink-500/10 dark:bg-pink-400/10',
+    type: 'expense',
+  },
+  risparmi_investimenti: {
+    label: 'Risparmi & Fondo',
+    icon: '🐷',
+    color: 'text-emerald-700 dark:text-emerald-300',
+    barColor: 'bg-emerald-500/80 dark:bg-emerald-400/80',
+    softBg: 'bg-emerald-500/10 dark:bg-emerald-400/10',
+    type: 'both',
+  },
+  abbonamenti: {
+    label: 'Abbonamenti & Servizi',
+    icon: '📱',
+    color: 'text-cyan-700 dark:text-cyan-300',
+    barColor: 'bg-cyan-500/80 dark:bg-cyan-400/80',
+    softBg: 'bg-cyan-500/10 dark:bg-cyan-400/10',
+    type: 'expense',
+  },
+  altro: {
+    label: 'Altro',
+    icon: '📦',
+    color: 'text-slate-600 dark:text-slate-300',
+    barColor: 'bg-slate-400/80 dark:bg-slate-400/70',
+    softBg: 'bg-slate-500/10 dark:bg-slate-400/10',
+    type: 'both',
+  },
 };
 
+const formatEuro = (val: number) =>
+  new Intl.NumberFormat('it-IT', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(val));
+
 export const MyMoney: React.FC<MyMoneyProps> = ({ transactions, onSaveTransactions }) => {
-  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [todayIso, setTodayIso] = useState<string>(() => formatLocalIsoDate(new Date()));
+  const currentActivePeriodKey = useMemo(() => getPayPeriodKeyForDate(todayIso), [todayIso]);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getPayPeriodKeyForDate(new Date()));
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [modalType, setModalType] = useState<TransactionType>('expense');
@@ -42,17 +150,54 @@ export const MyMoney: React.FC<MyMoneyProps> = ({ transactions, onSaveTransactio
   const [amount, setAmount] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<TransactionCategory>('spesa_cibo');
-  const [date, setDate] = useState(new Date().toLocaleDateString('fr-CA'));
+  const [date, setDate] = useState(() => formatLocalIsoDate(new Date()));
   const [isRecurring, setIsRecurring] = useState(false);
   const [note, setNote] = useState('');
-  
+
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
-  // Month navigation helpers
+  useEffect(() => {
+    const syncToday = () => {
+      const nextToday = formatLocalIsoDate(new Date());
+      setTodayIso((prev) => {
+        if (prev !== nextToday) {
+          setDate(nextToday);
+          const prevPeriod = getPayPeriodKeyForDate(prev);
+          const nextPeriod = getPayPeriodKeyForDate(nextToday);
+          if (prevPeriod !== nextPeriod) {
+            setSelectedMonth((curr) => (curr === prevPeriod ? nextPeriod : curr));
+          }
+          return nextToday;
+        }
+        return prev;
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncToday();
+    };
+
+    const interval = setInterval(syncToday, 60000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pageshow', syncToday);
+    window.addEventListener('focus', syncToday);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pageshow', syncToday);
+      window.removeEventListener('focus', syncToday);
+    };
+  }, []);
+
   const monthDate = useMemo(() => {
     const [y, m] = selectedMonth.split('-').map(Number);
     return new Date(y, m - 1, 1);
   }, [selectedMonth]);
+
+  const payPeriod = useMemo(() => {
+    return getPayPeriodRange(monthDate.getFullYear(), monthDate.getMonth());
+  }, [monthDate]);
 
   const handlePrevMonth = () => {
     const prev = new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1);
@@ -64,23 +209,35 @@ export const MyMoney: React.FC<MyMoneyProps> = ({ transactions, onSaveTransactio
     setSelectedMonth(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`);
   };
 
-  // Filter transactions for current month
   const monthlyTransactions = useMemo(() => {
-    return transactions.filter(t => t.date && t.date.startsWith(selectedMonth));
-  }, [transactions, selectedMonth]);
+    return transactions.filter(
+      (t) => t.date && t.date >= payPeriod.startIso && t.date <= payPeriod.endIso
+    );
+  }, [transactions, payPeriod]);
 
-  // Statistics for currently selected month
-  const { totalIncome, totalExpense, netBalance, categoryTotals, savingsRate } = useMemo(() => {
+  const {
+    totalIncome,
+    totalExpense,
+    netBalance,
+    categoryTotals,
+    savingsRate,
+    incomeCount,
+    expenseCount,
+  } = useMemo(() => {
     let income = 0;
     let expense = 0;
+    let incCount = 0;
+    let expCount = 0;
     const catMap: Record<string, number> = {};
 
-    monthlyTransactions.forEach(t => {
+    monthlyTransactions.forEach((t) => {
       const val = Number(t.amount) || 0;
       if (t.type === 'income') {
         income += val;
+        incCount += 1;
       } else {
         expense += val;
+        expCount += 1;
         catMap[t.category] = (catMap[t.category] || 0) + val;
       }
     });
@@ -93,56 +250,52 @@ export const MyMoney: React.FC<MyMoneyProps> = ({ transactions, onSaveTransactio
       totalExpense: expense,
       netBalance: net,
       categoryTotals: catMap,
-      savingsRate: rate
+      savingsRate: rate,
+      incomeCount: incCount,
+      expenseCount: expCount,
     };
   }, [monthlyTransactions]);
 
-  // Global cumulative statistics across ALL recorded months
-  const { globalIncome, globalExpense, globalBalance } = useMemo(() => {
+  const { globalBalance } = useMemo(() => {
     let income = 0;
     let expense = 0;
 
-    transactions.forEach(t => {
+    transactions.forEach((t) => {
       const val = Number(t.amount) || 0;
-      if (t.type === 'income') {
-        income += val;
-      } else {
-        expense += val;
-      }
+      if (t.type === 'income') income += val;
+      else expense += val;
     });
 
-    return {
-      globalIncome: income,
-      globalExpense: expense,
-      globalBalance: income - expense
-    };
+    return { globalBalance: income - expense };
   }, [transactions]);
 
-  // Filtered transactions list
   const filteredTransactions = useMemo(() => {
-    return monthlyTransactions.filter(t => {
-      if (filterType !== 'all' && t.type !== filterType) return false;
-      if (selectedCategoryFilter !== 'all' && t.category !== selectedCategoryFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchTitle = t.title.toLowerCase().includes(q);
-        const matchNote = t.note?.toLowerCase().includes(q);
-        const matchCat = (CATEGORY_CONFIG[t.category]?.label || '').toLowerCase().includes(q);
-        return matchTitle || matchNote || matchCat;
-      }
-      return true;
-    }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return monthlyTransactions
+      .filter((t) => {
+        if (filterType !== 'all' && t.type !== filterType) return false;
+        if (selectedCategoryFilter !== 'all' && t.category !== selectedCategoryFilter) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matchTitle = t.title.toLowerCase().includes(q);
+          const matchNote = t.note?.toLowerCase().includes(q);
+          const matchCat = (CATEGORY_CONFIG[t.category]?.label || '').toLowerCase().includes(q);
+          return matchTitle || matchNote || matchCat;
+        }
+        return true;
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
   }, [monthlyTransactions, filterType, selectedCategoryFilter, searchQuery]);
 
-  // Handle Add Transaction
   const handleOpenAddModal = (type: TransactionType) => {
+    const freshToday = formatLocalIsoDate(new Date());
+    setTodayIso(freshToday);
     setModalType(type);
     setCategory(type === 'income' ? 'stipendio' : 'spesa_cibo');
     setAmount('');
     setTitle('');
     setNote('');
     setIsRecurring(false);
-    setDate(new Date().toLocaleDateString('fr-CA'));
+    setDate(freshToday);
     setShowAddModal(true);
   };
 
@@ -159,356 +312,506 @@ export const MyMoney: React.FC<MyMoneyProps> = ({ transactions, onSaveTransactio
       category,
       title: title.trim(),
       note: note.trim() || undefined,
-      isRecurring
+      isRecurring,
     };
 
     onSaveTransactions([newTx, ...transactions]);
+    const txPeriodKey = getPayPeriodKeyForDate(date);
+    if (txPeriodKey !== selectedMonth) {
+      setSelectedMonth(txPeriodKey);
+    }
     setShowAddModal(false);
   };
 
   const handleDelete = (id: string) => {
-    onSaveTransactions(transactions.filter(t => t.id !== id));
+    onSaveTransactions(transactions.filter((t) => t.id !== id));
     setDeleteConfirmId(null);
   };
 
-  const monthLabel = monthDate.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  const monthLabel = monthDate
+    .toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })
+    .replace(/^\w/, (c) => c.toUpperCase());
+
+  const periodRangeLabel = `${payPeriod.start.toLocaleDateString('it-IT', {
+    day: 'numeric',
+    month: 'short',
+  })} – ${payPeriod.end.toLocaleDateString('it-IT', {
+    day: 'numeric',
+    month: 'short',
+  })}`;
+
+  const isCurrentPeriod = selectedMonth === currentActivePeriodKey;
+  const ringCircumference = 2 * Math.PI * 12;
+  const ringOffset = ringCircumference - (savingsRate / 100) * ringCircumference;
 
   return (
-    <div className="space-y-5 pb-24 md:pb-8 animate-fadeIn">
-      {/* Compact Modern Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/80 p-4 sm:p-5 text-white shadow-xl border-2 border-indigo-500/40">
-        <div className="absolute -right-8 -bottom-8 w-40 h-40 bg-indigo-500/15 rounded-full blur-2xl pointer-events-none"></div>
-        <div className="absolute -left-8 -top-8 w-40 h-40 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none"></div>
+    <div className="space-y-4 pb-24 md:pb-8">
+      {/* Unified Overview Card: Dynamic Day (Ice-Periwinkle) / Evening (Midnight Indigo-Teal) */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#eef4ff] via-[#f4f7fd] to-[#e9f7f3] dark:from-[#151e3b] dark:via-[#182140] dark:to-[#112638] border border-[#c8d8f0] dark:border-indigo-300/[0.14] p-4 sm:p-5 text-slate-900 dark:text-slate-100 shadow-md shadow-indigo-950/[0.05] dark:shadow-xl dark:shadow-black/30 transition-colors duration-500">
+        <div className="pointer-events-none absolute -top-20 -right-16 w-56 h-56 rounded-full bg-indigo-400/[0.12] dark:bg-indigo-400/[0.09] blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -left-16 w-56 h-56 rounded-full bg-emerald-400/[0.12] dark:bg-teal-400/[0.08] blur-3xl" />
 
-        <div className="relative z-10 flex flex-col space-y-3.5">
-          {/* Top Row: Balanced, Symmetrical Header */}
-          <div className="flex flex-col items-center justify-center text-center gap-1.5 border-b border-white/10 pb-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-[11px] font-semibold tracking-wider shadow-sm">
-              <Wallet size={12} className="text-indigo-400 shrink-0" /> Portafoglio Personale
-            </span>
-
-            <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-wider bg-gradient-to-r from-emerald-400 via-cyan-300 to-indigo-400 bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(52,211,153,0.35)] inline-flex items-center justify-center gap-2" style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
-              MY MONEY
-            </h1>
-          </div>
-
-          {/* Cockpit: Saldo Complessivo (leggermente allargato, numeri sotto la scritta più grande) & Mese In Esame */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 sm:gap-3">
-            {/* Saldo Totale Complessivo - col-span-7 su desktop (più largo per far respirare il numero sotto l'etichetta) */}
-            <div className="md:col-span-7 flex flex-col justify-between p-3.5 sm:p-4 rounded-2xl bg-slate-950/80 border-2 border-slate-700/90 shadow-inner">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <div className="flex items-center gap-2">
-                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
-                    globalBalance >= 0 
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' 
-                      : 'bg-rose-500/15 border-rose-500/40 text-rose-400'
-                  }`}>
-                    <DollarSign size={15} />
-                  </div>
-                  <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-slate-200">
-                    Saldo Complessivo
-                  </span>
+        <div className="relative z-10 space-y-4">
+          {/* Top Row: Clean Wordmark + Compact Period Switcher */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3.5 border-b border-slate-900/[0.08] dark:border-indigo-200/[0.09]">
+            <div className="flex items-center justify-between sm:justify-start gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-600/10 dark:bg-indigo-400/15 border border-indigo-600/15 dark:border-indigo-300/20 flex items-center justify-center text-indigo-700 dark:text-indigo-300 shrink-0">
+                  <Wallet size={18} />
                 </div>
-                <span className="text-[10px] font-semibold text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-700/60 shrink-0">
-                  Tutti i mesi
-                </span>
+                <div>
+                  <h1
+                    className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight"
+                    style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}
+                  >
+                    My Money
+                  </h1>
+                  <p className="text-[11px] text-slate-600 dark:text-indigo-200/70 leading-tight">
+                    Ciclo dal 23 · {transactions.length} movimenti totali
+                  </p>
+                </div>
               </div>
-              
-              {/* Numeri sotto la scritta, più grandi, chiari e con styling premium */}
-              <div className={`text-2xl sm:text-3xl font-black font-mono tracking-tight mt-0.5 ${
-                globalBalance >= 0 
-                  ? 'text-emerald-400 drop-shadow-[0_0_14px_rgba(52,211,153,0.35)]' 
-                  : 'text-rose-400 drop-shadow-[0_0_14px_rgba(244,63,94,0.35)]'
-              }`}>
-                {globalBalance >= 0 ? '+' : ''}{globalBalance.toFixed(2)} €
-              </div>
-            </div>
 
-            {/* Mese In Esame - col-span-5 su desktop (compatto, font ultra-moderno) */}
-            <div className="md:col-span-5 flex items-center justify-between p-2.5 sm:p-3 rounded-2xl bg-slate-950/80 border-2 border-slate-700/90 shadow-inner">
-              <button 
-                onClick={handlePrevMonth}
-                className="p-2 sm:p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white border border-slate-600 transition-all flex items-center justify-center shadow-sm shrink-0"
-                title="Mese Precedente"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              
-              <div className="text-center px-2 flex-1 min-w-0">
-                <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest truncate mb-0.5">Mese In Esame</div>
-                <div 
-                  className="text-sm sm:text-base font-bold capitalize text-white tracking-wide flex items-center justify-center gap-1.5 truncate"
-                  style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif" }}
+              {!isCurrentPeriod && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMonth(currentActivePeriodKey)}
+                  className="sm:hidden inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-200 px-2.5 py-1.5 rounded-xl bg-indigo-600/10 dark:bg-indigo-400/15 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <Calendar size={14} className="text-cyan-400 shrink-0" />
-                  <span className="truncate">{monthLabel}</span>
-                </div>
-              </div>
+                  <RotateCcw size={12} /> Attuale
+                </button>
+              )}
+            </div>
 
-              <button 
-                onClick={handleNextMonth}
-                className="p-2 sm:p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white border border-slate-600 transition-all flex items-center justify-center shadow-sm shrink-0"
-                title="Mese Successivo"
+            {/* Period Navigator */}
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              {!isCurrentPeriod && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMonth(currentActivePeriodKey)}
+                  className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-indigo-200 px-2.5 py-1.5 rounded-xl hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw size={12} /> Attuale
+                </button>
+              )}
+
+              <div className="flex items-center justify-between w-full sm:w-auto gap-1 bg-white/80 dark:bg-[#0d1428]/75 border border-[#d4e0f2] dark:border-indigo-200/[0.1] rounded-2xl p-1">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  aria-label="Periodo precedente"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] active:scale-95 transition-all shrink-0"
+                >
+                  <ChevronLeft size={17} />
+                </button>
+
+                <div className="px-2 sm:px-3 text-center min-w-0 flex-1 sm:flex-initial">
+                  <div
+                    className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate"
+                    style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif" }}
+                  >
+                    {monthLabel}
+                  </div>
+                  <div
+                    className="text-[10px] text-indigo-700/80 dark:text-cyan-300/80 tabular-nums truncate"
+                    title={
+                      payPeriod.startShifted
+                        ? 'Avvio spostato al primo giorno feriale dopo il 23'
+                        : 'Ciclo mensile dal 23'
+                    }
+                  >
+                    {periodRangeLabel}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  aria-label="Periodo successivo"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] active:scale-95 transition-all shrink-0"
+                >
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Primary Balance + Quick Actions Row */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-xs font-medium text-slate-600 dark:text-indigo-200/70">
+                Saldo complessivo · tutti i periodi
+              </div>
+              <div
+                className={`text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums ${
+                  globalBalance >= 0
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-rose-700 dark:text-rose-300'
+                }`}
+                style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}
               >
-                <ChevronRight size={16} />
+                {globalBalance < 0 ? '-' : ''}
+                {formatEuro(globalBalance)} €
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
+              <button
+                type="button"
+                onClick={() => handleOpenAddModal('income')}
+                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600/10 hover:bg-emerald-600/20 dark:bg-emerald-400/15 dark:hover:bg-emerald-400/25 border border-emerald-600/25 dark:border-emerald-300/25 text-emerald-800 dark:text-emerald-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
+              >
+                <Plus size={16} className="text-emerald-700 dark:text-emerald-300 shrink-0" />
+                <span>Entrata</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenAddModal('expense')}
+                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-rose-600/10 hover:bg-rose-600/20 dark:bg-rose-400/15 dark:hover:bg-rose-400/25 border border-rose-600/25 dark:border-rose-300/25 text-rose-800 dark:text-rose-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
+              >
+                <Plus size={16} className="text-rose-700 dark:text-rose-300 shrink-0" />
+                <span>Spesa</span>
               </button>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* KPI Stats Grid - Contorni Solidi ad Alto Impatto */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-        {/* Net Balance */}
-        <div className={`rounded-2xl sm:rounded-3xl p-4 sm:p-5 border-2 transition-all bg-slate-900 shadow-md ${
-          netBalance >= 0 
-            ? 'border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.18)]' 
-            : 'border-rose-500 shadow-[0_0_15px_rgba(244,63,94,0.18)]'
-        }`}>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Saldo Netto</span>
-            <div className={`p-2 rounded-xl border ${
-              netBalance >= 0 
-                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400' 
-                : 'bg-rose-500/20 border-rose-500/50 text-rose-400'
-            }`}>
-              <Wallet size={18} />
+      {/* Compact 4-Card KPI Strip: Soft Porcelain (Day) / Twilight Indigo (Evening) */}
+      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+        {/* Saldo Netto del Periodo */}
+        <div className="rounded-2xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-3.5 sm:p-4 flex flex-col justify-between gap-2 transition-colors duration-500">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-600 dark:text-indigo-200/70 truncate">
+              Saldo periodo
+            </span>
+            <Wallet
+              size={15}
+              className={
+                netBalance >= 0
+                  ? 'text-emerald-600 dark:text-emerald-300/80 shrink-0'
+                  : 'text-rose-600 dark:text-rose-300/80 shrink-0'
+              }
+            />
+          </div>
+          <div>
+            <div
+              className={`text-lg sm:text-xl font-bold tracking-tight tabular-nums ${
+                netBalance >= 0
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {netBalance > 0 ? '+' : netBalance < 0 ? '-' : ''}
+              {formatEuro(netBalance)} €
             </div>
-          </div>
-          <div className={`text-2xl md:text-3xl font-black tracking-tight ${netBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {netBalance >= 0 ? '+' : ''}{netBalance.toFixed(2)} €
-          </div>
-          <div className="text-[11px] text-slate-400 mt-2 flex items-center gap-1 font-medium">
-            {netBalance >= 0 ? <TrendingUp size={12} className="text-emerald-400" /> : <TrendingDown size={12} className="text-rose-400" />}
-            <span>{netBalance >= 0 ? 'Attivo del mese' : 'Disavanzo del mese'}</span>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              {netBalance >= 0 ? 'In attivo' : 'In disavanzo'}
+            </div>
           </div>
         </div>
 
-        {/* Total Income */}
-        <div className="rounded-2xl sm:rounded-3xl p-4 sm:p-5 bg-slate-900 border-2 border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.15)] shadow-md">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Entrate</span>
-            <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-400">
-              <ArrowUpRight size={18} />
+        {/* Entrate */}
+        <div className="rounded-2xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-3.5 sm:p-4 flex flex-col justify-between gap-2 transition-colors duration-500">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-600 dark:text-indigo-200/70 truncate">
+              Entrate
+            </span>
+            <ArrowUpRight size={15} className="text-emerald-600 dark:text-emerald-300/80 shrink-0" />
+          </div>
+          <div>
+            <div className="text-lg sm:text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
+              +{formatEuro(totalIncome)} €
             </div>
-          </div>
-          <div className="text-2xl md:text-3xl font-black tracking-tight text-emerald-400">
-            +{totalIncome.toFixed(2)} €
-          </div>
-          <div className="text-[11px] text-slate-400 mt-2 font-medium">
-            Stipendi, extra e incassi
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums truncate">
+              {incomeCount} {incomeCount === 1 ? 'voce' : 'voci'}
+            </div>
           </div>
         </div>
 
-        {/* Total Expense */}
-        <div className="rounded-2xl sm:rounded-3xl p-4 sm:p-5 bg-slate-900 border-2 border-rose-500 shadow-[0_0_15px_rgba(244,63,94,0.15)] shadow-md">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Uscite</span>
-            <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-500/50 text-rose-400">
-              <ArrowDownRight size={18} />
+        {/* Uscite */}
+        <div className="rounded-2xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-3.5 sm:p-4 flex flex-col justify-between gap-2 transition-colors duration-500">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-600 dark:text-indigo-200/70 truncate">
+              Uscite
+            </span>
+            <ArrowDownRight size={15} className="text-rose-600 dark:text-rose-300/80 shrink-0" />
+          </div>
+          <div>
+            <div className="text-lg sm:text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
+              -{formatEuro(totalExpense)} €
             </div>
-          </div>
-          <div className="text-2xl md:text-3xl font-black tracking-tight text-rose-400">
-            -{totalExpense.toFixed(2)} €
-          </div>
-          <div className="text-[11px] text-slate-400 mt-2 font-medium">
-            Spese fisse e variabili
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums truncate">
+              {expenseCount} {expenseCount === 1 ? 'voce' : 'voci'}
+            </div>
           </div>
         </div>
 
-        {/* Savings Rate */}
-        <div className="rounded-2xl sm:rounded-3xl p-4 sm:p-5 bg-slate-900 border-2 border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.15)] shadow-md">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Risparmiato</span>
-            <div className="p-2 rounded-xl bg-amber-500/20 border border-amber-500/50 text-amber-400">
-              <PieChart size={18} />
+        {/* Tasso di Risparmio con micro-anello SVG */}
+        <div className="rounded-2xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-3.5 sm:p-4 flex flex-col justify-between gap-2 transition-colors duration-500">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-600 dark:text-indigo-200/70 truncate">
+              Risparmio
+            </span>
+            <svg
+              className="w-7 h-7 -rotate-90 shrink-0 text-amber-500 dark:text-amber-300"
+              viewBox="0 0 32 32"
+              aria-hidden="true"
+            >
+              <circle
+                cx="16"
+                cy="16"
+                r="12"
+                fill="none"
+                className="stroke-slate-300/80 dark:stroke-white/10"
+                strokeWidth="3"
+              />
+              <circle
+                cx="16"
+                cy="16"
+                r="12"
+                fill="none"
+                stroke="currentColor"
+                strokeOpacity="0.9"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="transition-all duration-500"
+              />
+            </svg>
+          </div>
+          <div>
+            <div className="text-lg sm:text-xl font-bold tracking-tight tabular-nums text-amber-700 dark:text-amber-300">
+              {savingsRate}%
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              {totalIncome > 0 ? 'Margine entrate' : 'Nessuna entrata'}
             </div>
           </div>
-          <div className="text-2xl md:text-3xl font-black tracking-tight text-amber-400">
-            {savingsRate}%
-          </div>
-          <div className="w-full bg-slate-800 rounded-full h-1.5 mt-3 overflow-hidden border border-slate-700/60">
-            <div 
-              className="bg-amber-400 h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, Math.max(0, savingsRate))}%` }}
-            ></div>
-          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Quick Action Buttons - Nuova Grafica con Contorni Solidi e Stile Moderno */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <button
-          onClick={() => handleOpenAddModal('income')}
-          className="group relative overflow-hidden flex items-center justify-center gap-2.5 sm:gap-3 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white font-black text-xs sm:text-sm uppercase tracking-wider transition-all border-2 border-emerald-400 shadow-[0_4px_20px_rgba(16,185,129,0.3)] active:scale-[0.98]"
-        >
-          <div className="p-1.5 rounded-xl bg-white/20 border border-white/30 text-white flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Plus size={18} className="stroke-[3]" />
-          </div>
-          <span>Aggiungi Entrata</span>
-        </button>
-
-        <button
-          onClick={() => handleOpenAddModal('expense')}
-          className="group relative overflow-hidden flex items-center justify-center gap-2.5 sm:gap-3 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-rose-600 via-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 text-white font-black text-xs sm:text-sm uppercase tracking-wider transition-all border-2 border-rose-400 shadow-[0_4px_20px_rgba(244,63,94,0.3)] active:scale-[0.98]"
-        >
-          <div className="p-1.5 rounded-xl bg-white/20 border border-white/30 text-white flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Plus size={18} className="stroke-[3]" />
-          </div>
-          <span>Aggiungi Spesa</span>
-        </button>
-      </div>
-
-      {/* Category Breakdown Progress Bars (If Expenses Exist) - Contorni Solidi */}
+      {/* Ripartizione Spese: Clean Single-Elevation Card */}
       {Object.keys(categoryTotals).length > 0 && (
-        <div className="bg-slate-900 rounded-2xl sm:rounded-3xl p-5 sm:p-6 border-2 border-indigo-500 space-y-4 shadow-md">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2 text-indigo-400 font-bold text-sm uppercase tracking-wider">
-              <Layers size={18} /> Ripartizione Spese per Categoria
-            </div>
-            <span className="text-xs text-slate-400 font-medium">Totale: -{totalExpense.toFixed(2)} €</span>
+        <section className="rounded-3xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-4 sm:p-5 space-y-3.5 transition-colors duration-500">
+          <div className="flex items-baseline justify-between gap-2 border-b border-slate-200/90 dark:border-indigo-200/[0.08] pb-2.5">
+            <h2
+              className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+              style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}
+            >
+              Ripartizione spese
+            </h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              Totale -{formatEuro(totalExpense)} €
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
             {Object.entries(categoryTotals)
               .sort(([, a], [, b]) => b - a)
               .map(([catKey, sum]) => {
-                const conf = CATEGORY_CONFIG[catKey] || CATEGORY_CONFIG['altro'];
+                const conf = CATEGORY_CONFIG[catKey] || CATEGORY_CONFIG.altro;
                 const pct = totalExpense > 0 ? Math.round((sum / totalExpense) * 100) : 0;
                 return (
-                  <div key={catKey} className="space-y-1.5 p-3 rounded-2xl bg-slate-800/40 border border-white/5">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="flex items-center gap-2 text-slate-200">
-                        <span className="text-base">{conf.icon}</span>
-                        {conf.label}
+                  <div key={catKey} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="flex items-center gap-2 text-slate-800 dark:text-slate-200 font-medium truncate">
+                        <span className="text-sm leading-none">{conf.icon}</span>
+                        <span className="truncate">{conf.label}</span>
                       </span>
-                      <span className="text-rose-400 font-bold">-{sum.toFixed(2)} € <span className="text-slate-400 font-normal">({pct}%)</span></span>
+                      <span className="tabular-nums shrink-0 text-slate-900 dark:text-slate-200 font-semibold">
+                        -{formatEuro(sum)} €{' '}
+                        <span className="text-slate-500 dark:text-slate-400 font-normal ml-1">
+                          {pct}%
+                        </span>
+                      </span>
                     </div>
-                    <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                      <div 
-                        className="bg-indigo-500 h-full rounded-full transition-all duration-500"
+                    <div className="w-full bg-slate-200/80 dark:bg-[#0d1428]/80 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className={`${conf.barColor} h-full rounded-full transition-all duration-500`}
                         style={{ width: `${pct}%` }}
-                      ></div>
+                      />
                     </div>
                   </div>
                 );
               })}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Transactions List Section - Contorno Solido */}
-      <div className="bg-slate-900 rounded-2xl sm:rounded-3xl p-5 sm:p-6 border-2 border-slate-700 space-y-5 shadow-md">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-          <div>
-            <h3 className="font-bold text-slate-100 text-lg flex items-center gap-2">
-              <CreditCard size={20} className="text-cyan-400" />
-              Movimenti di {monthLabel}
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Trovati {filteredTransactions.length} movimenti nel mese selezionato
-            </p>
+      {/* Movimenti List: Compact Hairline-Divided Ledger */}
+      <section className="rounded-3xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-4 sm:p-5 space-y-4 transition-colors duration-500">
+        <div className="flex flex-col gap-3 border-b border-slate-200/90 dark:border-indigo-200/[0.08] pb-3.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2
+              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}
+            >
+              Movimenti · {monthLabel}
+            </h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {filteredTransactions.length}{' '}
+              {filteredTransactions.length === 1 ? 'movimento' : 'movimenti'} · {periodRangeLabel}
+            </span>
           </div>
 
-          {/* Search and Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Search Input */}
-            <div className="relative flex-1 sm:flex-none min-w-[160px]">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Cerca transazione..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-cyan-500"
-              />
+          {/* Segmented Filter + Search + Category */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+            <div className="grid grid-cols-3 sm:inline-flex bg-[#e6edf8] dark:bg-[#0e1529]/80 border border-[#d0dced] dark:border-indigo-200/[0.08] rounded-xl p-1 shrink-0">
+              {(
+                [
+                  { id: 'all', label: 'Tutti' },
+                  { id: 'income', label: 'Entrate' },
+                  { id: 'expense', label: 'Uscite' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterType(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    filterType === tab.id
+                      ? 'bg-white dark:bg-[#232f56] text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
-            {/* Type Filter */}
-            <select
-              value={filterType}
-              onChange={e => setFilterType(e.target.value as any)}
-              className="px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-300 outline-none focus:border-cyan-500"
-            >
-              <option value="all">Tutti i tipi</option>
-              <option value="income">Solo Entrate (+)</option>
-              <option value="expense">Solo Uscite (-)</option>
-            </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 min-w-0">
+              <div className="relative min-w-0">
+                <Search
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  placeholder="Cerca movimento..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full max-w-full min-w-0 h-10 pl-8 pr-3 bg-white/90 dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.1] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors"
+                />
+              </div>
 
-            {/* Category Filter */}
-            <select
-              value={selectedCategoryFilter}
-              onChange={e => setSelectedCategoryFilter(e.target.value)}
-              className="px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-300 outline-none focus:border-cyan-500 max-w-[150px]"
-            >
-              <option value="all">Tutte le categorie</option>
-              {Object.entries(CATEGORY_CONFIG).map(([k, c]) => (
-                <option key={k} value={k}>{c.icon} {c.label}</option>
-              ))}
-            </select>
+              <select
+                value={selectedCategoryFilter}
+                onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+                className="w-full max-w-full min-w-0 h-10 px-3 bg-white/90 dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.1] rounded-xl text-sm sm:text-xs font-medium text-slate-800 dark:text-slate-200 outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors appearance-none"
+              >
+                <option value="all">Tutte le categorie</option>
+                {Object.entries(CATEGORY_CONFIG).map(([k, c]) => (
+                  <option key={k} value={k}>
+                    {c.icon} {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
-        {/* List of items */}
+        {/* Transactions Ledger Rows */}
         {filteredTransactions.length === 0 ? (
-          <div className="text-center py-12 text-slate-400 space-y-3">
-            <div className="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center mx-auto text-slate-500">
-              <Wallet size={24} />
+          <div className="text-center py-10 space-y-3">
+            <div className="w-11 h-11 rounded-2xl bg-white/80 dark:bg-[#0e1529]/80 border border-[#d6e0f0] dark:border-indigo-200/[0.08] flex items-center justify-center mx-auto text-slate-500 dark:text-slate-400">
+              <Wallet size={20} />
             </div>
-            <p className="text-sm font-medium">Nessuna transazione trovata per questo periodo.</p>
-            <p className="text-xs text-slate-500">Usa i pulsanti sopra per aggiungere la prima entrata o spesa.</p>
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                Nessun movimento in questo periodo
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Registra un'entrata o una spesa per iniziare il conteggio dal 23.
+              </p>
+            </div>
+            <div className="pt-1 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleOpenAddModal('income')}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600/10 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-200 text-xs font-medium hover:bg-emerald-600/20 dark:hover:bg-emerald-400/25 transition-colors"
+              >
+                + Aggiungi entrata
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenAddModal('expense')}
+                className="px-3.5 py-2 rounded-xl bg-rose-600/10 dark:bg-rose-400/15 text-rose-800 dark:text-rose-200 text-xs font-medium hover:bg-rose-600/20 dark:hover:bg-rose-400/25 transition-colors"
+              >
+                + Aggiungi spesa
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {filteredTransactions.map(t => {
-              const conf = CATEGORY_CONFIG[t.category] || CATEGORY_CONFIG['altro'];
+          <div className="divide-y divide-slate-200/80 dark:divide-indigo-200/[0.07]">
+            {filteredTransactions.map((t) => {
+              const conf = CATEGORY_CONFIG[t.category] || CATEGORY_CONFIG.altro;
               const isIncome = t.type === 'income';
+              const [ty, tm, td] = t.date.split('-').map(Number);
+              const formattedDate = new Date(ty, tm - 1, td).toLocaleDateString('it-IT', {
+                day: '2-digit',
+                month: 'short',
+              });
 
               return (
-                <div 
+                <div
                   key={t.id}
-                  className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/50 transition-all group"
+                  className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3 group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 border ${conf.bg}`}>
+                    <div
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center text-lg shrink-0 ${conf.softBg}`}
+                    >
                       {conf.icon}
                     </div>
 
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-100 text-sm truncate">{t.title}</span>
-                        {t.isRecurring && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[10px] font-bold">
-                            <Repeat size={10} /> Ricorrente
-                          </span>
-                        )}
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {t.title}
                       </div>
-
-                      <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                        <span className="font-medium text-slate-300">{conf.label}</span>
-                        <span>•</span>
-                        <span>{new Date(t.date).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })}</span>
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        <span className="truncate">{conf.label}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="shrink-0 tabular-nums">{formattedDate}</span>
+                        {t.isRecurring && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-300/90 shrink-0">
+                              <Repeat size={10} /> Ricorrente
+                            </span>
+                          </>
+                        )}
                         {t.note && (
                           <>
-                            <span>•</span>
-                            <span className="truncate max-w-[120px] sm:max-w-[200px] text-slate-500 italic">{t.note}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate text-slate-400 dark:text-slate-500">{t.note}</span>
                           </>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0 ml-2">
-                    <div className={`text-base sm:text-lg font-black tracking-tight ${isIncome ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {isIncome ? '+' : '-'}{t.amount.toFixed(2)} €
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div
+                      className={`text-sm sm:text-base font-bold tracking-tight tabular-nums ${
+                        isIncome
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {isIncome ? '+' : '-'}
+                      {formatEuro(t.amount)} €
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => setDeleteConfirmId(t.id)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors opacity-80 sm:opacity-0 group-hover:opacity-100"
-                      title="Elimina"
+                      aria-label="Elimina movimento"
+                      className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-500/10 transition-colors sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 </div>
@@ -516,151 +819,187 @@ export const MyMoney: React.FC<MyMoneyProps> = ({ transactions, onSaveTransactio
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Add Transaction Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[60] flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fadeIn pb-24 md:pb-8">
-          <div className="glass-card bg-slate-900 rounded-3xl p-5 sm:p-6 max-w-lg w-full border-2 border-slate-700 shadow-2xl my-auto max-h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
-              <h3 className="text-xl font-black text-white flex items-center gap-2">
+        <div className="fixed inset-0 bg-slate-950/60 dark:bg-slate-950/80 backdrop-blur-md z-[60] flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto pb-0 sm:pb-8">
+          <div className="bg-[#f7f9fe] dark:bg-[#141c35] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-w-lg w-full border border-[#d0dced] dark:border-indigo-200/[0.12] shadow-2xl max-h-[88vh] flex flex-col">
+            <div className="w-10 h-1 bg-slate-300 dark:bg-indigo-200/20 rounded-full mx-auto mb-3 sm:hidden" />
+
+            <div className="flex items-center justify-between border-b border-slate-200/90 dark:border-indigo-200/[0.1] pb-3 shrink-0">
+              <h3
+                className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2"
+                style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}
+              >
                 {modalType === 'income' ? (
-                  <span className="text-emerald-400 flex items-center gap-2"><ArrowUpRight size={22} /> Nuova Entrata</span>
+                  <>
+                    <ArrowUpRight size={20} className="text-emerald-600 dark:text-emerald-300" /> Nuova entrata
+                  </>
                 ) : (
-                  <span className="text-rose-400 flex items-center gap-2"><ArrowDownRight size={22} /> Nuova Spesa</span>
+                  <>
+                    <ArrowDownRight size={20} className="text-rose-600 dark:text-rose-300" /> Nuova spesa
+                  </>
                 )}
               </h3>
-              <button 
+              <button
+                type="button"
                 onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg"
+                aria-label="Chiudi"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors"
               >
-                ✕
+                <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto pr-1 pt-2 pb-4">
-              {/* Type Switcher */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-800/80 p-1 rounded-2xl border border-slate-700">
+            <form onSubmit={handleSubmit} className="space-y-3.5 overflow-y-auto pt-3 pb-2">
+              <div className="grid grid-cols-2 gap-1.5 bg-[#e6edf8] dark:bg-[#0d1428]/80 p-1 rounded-2xl border border-[#d0dced] dark:border-indigo-200/[0.08]">
                 <button
                   type="button"
-                  onClick={() => { setModalType('income'); setCategory('stipendio'); }}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    modalType === 'income' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                  onClick={() => {
+                    setModalType('income');
+                    setCategory('stipendio');
+                  }}
+                  className={`py-2 rounded-xl text-xs font-semibold transition-all ${
+                    modalType === 'income'
+                      ? 'bg-emerald-600/15 dark:bg-emerald-400/20 text-emerald-800 dark:text-emerald-200 border border-emerald-600/25 dark:border-emerald-300/25'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   + Entrata
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setModalType('expense'); setCategory('spesa_cibo'); }}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    modalType === 'expense' ? 'bg-rose-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                  onClick={() => {
+                    setModalType('expense');
+                    setCategory('spesa_cibo');
+                  }}
+                  className={`py-2 rounded-xl text-xs font-semibold transition-all ${
+                    modalType === 'expense'
+                      ? 'bg-rose-600/15 dark:bg-rose-400/20 text-rose-800 dark:text-rose-200 border border-rose-600/25 dark:border-rose-300/25'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
-                  - Spesa / Uscita
+                  - Spesa
                 </button>
               </div>
 
-              {/* Amount Input */}
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-400 mb-1">Importo (€)</label>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Importo (€)
+                </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-lg">€</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 font-semibold text-base">
+                    €
+                  </span>
                   <input
                     type="number"
                     step="0.01"
+                    inputMode="decimal"
                     placeholder="0.00"
                     required
                     value={amount}
-                    onChange={e => setAmount(e.target.value)}
-                    className="w-full pl-9 pr-4 py-3 bg-slate-800 border-2 border-slate-700 rounded-2xl text-xl font-black text-white outline-none focus:border-cyan-500 transition-colors"
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="w-full max-w-full min-w-0 h-12 pl-9 pr-4 bg-white dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-lg font-bold text-slate-900 dark:text-white tabular-nums outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors"
                   />
                 </div>
               </div>
 
-              {/* Title Input */}
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-400 mb-1">Descrizione / Titolo</label>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Descrizione
+                </label>
                 <input
                   type="text"
-                  placeholder={modalType === 'income' ? 'es. Stipendio Mese, Bonus' : 'es. Spesa Supermercato, Ristorante'}
+                  placeholder={
+                    modalType === 'income'
+                      ? 'es. Stipendio mese, Extra'
+                      : 'es. Spesa supermercato, Cena'
+                  }
                   required
                   value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  className="w-full p-3 bg-slate-800 border-2 border-slate-700 rounded-2xl text-sm font-semibold text-white outline-none focus:border-cyan-500 transition-colors"
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full max-w-full min-w-0 h-[46px] px-3.5 bg-white dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-medium text-slate-900 dark:text-white outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors"
                 />
               </div>
 
-              {/* Category & Date Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-slate-400 mb-1">Categoria</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                <div className="min-w-0 w-full overflow-hidden">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Categoria
+                  </label>
                   <select
                     value={category}
-                    onChange={e => setCategory(e.target.value as TransactionCategory)}
-                    className="w-full p-3 bg-slate-800 border-2 border-slate-700 rounded-2xl text-sm font-semibold text-white outline-none focus:border-cyan-500 transition-colors"
+                    onChange={(e) => setCategory(e.target.value as TransactionCategory)}
+                    className="w-full max-w-full min-w-0 h-[46px] px-3 bg-white dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-medium text-slate-900 dark:text-white outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors appearance-none"
                   >
                     {Object.entries(CATEGORY_CONFIG)
                       .filter(([, conf]) => conf.type === modalType || conf.type === 'both')
                       .map(([k, conf]) => (
-                        <option key={k} value={k}>{conf.icon} {conf.label}</option>
+                        <option key={k} value={k}>
+                          {conf.icon} {conf.label}
+                        </option>
                       ))}
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase text-slate-400 mb-1">Data</label>
+                <div className="min-w-0 w-full overflow-hidden">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Data
+                  </label>
                   <input
                     type="date"
                     required
                     value={date}
-                    onChange={e => setDate(e.target.value)}
-                    className="w-full p-3 bg-slate-800 border-2 border-slate-700 rounded-2xl text-sm font-semibold text-white outline-none focus:border-cyan-500 transition-colors"
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full max-w-full min-w-0 h-[46px] px-3 bg-white dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-medium text-slate-900 dark:text-white outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors appearance-none"
                   />
                 </div>
               </div>
 
-              {/* Recurring Checkbox */}
-              <label className="flex items-center gap-3 p-3 rounded-2xl bg-slate-800/50 border border-slate-700 cursor-pointer hover:bg-slate-800 transition-colors">
+              <label className="flex items-center gap-3 p-3 rounded-2xl bg-white/80 dark:bg-[#0e1529]/60 border border-[#d6e0f0] dark:border-indigo-200/[0.08] cursor-pointer hover:bg-white dark:hover:bg-[#1c2647] transition-colors">
                 <input
                   type="checkbox"
                   checked={isRecurring}
-                  onChange={e => setIsRecurring(e.target.checked)}
-                  className="w-4 h-4 rounded text-cyan-500 focus:ring-cyan-500 bg-slate-900 border-slate-700"
+                  onChange={(e) => setIsRecurring(e.target.checked)}
+                  className="w-4 h-4 rounded text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 bg-white dark:bg-slate-900 border-slate-400 dark:border-slate-600"
                 />
-                <span className="text-xs font-medium text-slate-200">
-                  Imposta come spesa/entrata **fissa o ricorrente** (es. Affitto, Abbonamenti)
+                <span className="text-xs text-slate-600 dark:text-slate-300">
+                  Spesa o entrata{' '}
+                  <strong className="text-slate-900 dark:text-slate-100">fissa o ricorrente</strong>
                 </span>
               </label>
 
-              {/* Note (Optional) */}
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-400 mb-1">Note Aggiuntive (Opzionale)</label>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Note aggiuntive (opzionale)
+                </label>
                 <input
                   type="text"
                   placeholder="Dettagli extra..."
                   value={note}
-                  onChange={e => setNote(e.target.value)}
-                  className="w-full p-3 bg-slate-800 border-2 border-slate-700 rounded-2xl text-sm font-medium text-slate-200 outline-none focus:border-cyan-500 transition-colors"
+                  onChange={(e) => setNote(e.target.value)}
+                  className="w-full max-w-full min-w-0 h-[46px] px-3.5 bg-white dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm text-slate-900 dark:text-slate-200 outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors"
                 />
               </div>
 
-              {/* Submit Buttons */}
-              <div className="flex gap-3 pt-3">
+              <div className="flex gap-2.5 pt-2 pb-4 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="flex-1 py-3.5 rounded-2xl bg-slate-800 text-slate-300 font-bold hover:bg-slate-700 transition-colors"
+                  className="flex-1 h-12 rounded-2xl bg-slate-200/80 dark:bg-[#1e294a] text-slate-700 dark:text-slate-300 font-semibold text-sm hover:bg-slate-200 dark:hover:bg-[#26345d] transition-colors"
                 >
                   Annulla
                 </button>
                 <button
                   type="submit"
-                  className={`flex-1 py-3.5 rounded-2xl text-white font-bold transition-all shadow-lg active:scale-95 ${
-                    modalType === 'income' ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-900/40' : 'bg-rose-600 hover:bg-rose-500 shadow-rose-900/40'
+                  className={`flex-1 h-12 rounded-2xl font-semibold text-sm transition-all active:scale-[0.98] ${
+                    modalType === 'income'
+                      ? 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500/90 dark:hover:bg-emerald-400 text-white dark:text-slate-950'
+                      : 'bg-rose-600 hover:bg-rose-500 dark:bg-rose-500/90 dark:hover:bg-rose-400 text-white'
                   }`}
                 >
-                  Salva Transazione
+                  Salva
                 </button>
               </div>
             </form>
@@ -670,25 +1009,31 @@ export const MyMoney: React.FC<MyMoneyProps> = ({ transactions, onSaveTransactio
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[60] flex items-center justify-center p-4 pb-24 md:pb-8 animate-fadeIn">
-          <div className="glass-card bg-slate-900 rounded-3xl p-6 max-w-sm w-full border-2 border-slate-700 shadow-2xl space-y-4 text-center my-auto">
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto">
-              <Trash2 size={24} />
+        <div className="fixed inset-0 bg-slate-950/60 dark:bg-slate-950/80 backdrop-blur-md z-[60] flex items-center justify-center p-4 pb-24 md:pb-8">
+          <div className="bg-[#f7f9fe] dark:bg-[#141c35] rounded-3xl p-6 max-w-sm w-full border border-[#d0dced] dark:border-indigo-200/[0.12] shadow-2xl space-y-4 text-center">
+            <div className="w-11 h-11 rounded-2xl bg-rose-500/10 dark:bg-rose-400/15 text-rose-600 dark:text-rose-300 flex items-center justify-center mx-auto">
+              <Trash2 size={20} />
             </div>
-            <h3 className="text-lg font-bold text-white">Confermi la cancellazione?</h3>
-            <p className="text-xs text-slate-400">
-              Questa transazione verrà rimossa permanentemente dal tuo registro locale.
-            </p>
-            <div className="flex gap-3 pt-2">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Eliminare questo movimento?
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Verrà rimosso permanentemente dal tuo registro locale.
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-1">
               <button
+                type="button"
                 onClick={() => setDeleteConfirmId(null)}
-                className="flex-1 py-3 rounded-2xl bg-slate-800 text-slate-300 font-bold hover:bg-slate-700"
+                className="flex-1 h-11 rounded-2xl bg-slate-200/80 dark:bg-[#1e294a] text-slate-700 dark:text-slate-300 font-semibold text-sm hover:bg-slate-200 dark:hover:bg-[#26345d] transition-colors"
               >
                 Annulla
               </button>
               <button
+                type="button"
                 onClick={() => handleDelete(deleteConfirmId)}
-                className="flex-1 py-3 rounded-2xl bg-rose-600 text-white font-bold hover:bg-rose-500"
+                className="flex-1 h-11 rounded-2xl bg-rose-600 dark:bg-rose-500/90 text-white font-semibold text-sm hover:bg-rose-500 transition-colors"
               >
                 Elimina
               </button>

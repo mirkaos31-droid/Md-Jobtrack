@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Plus, Save, Clock, Calendar, BarChart2, Settings, Sparkles, Trash2, Info, Briefcase, Palmtree, Award, RotateCcw, BatteryCharging, FileText, Upload, Image as ImageIcon, MapPin, UserCheck, Pencil, X, ArrowRight, Check, Loader2, Banknote, Wallet, ChevronDown, ChevronRight, ChevronUp, CheckCircle2 } from 'lucide-react';
 import { WorkSession, UserSettings, SessionType, MoneyTransaction } from './types';
 import * as Storage from './services/storageService';
@@ -8,72 +8,26 @@ import WorkChart from './components/WorkChart';
 import MyMoney from './components/MyMoney';
 
 const App: React.FC = () => {
-  const [sessions, setSessions] = useState<WorkSession[]>([]);
-  const [transactions, setTransactions] = useState<MoneyTransaction[]>([]);
-  const [settings, setSettings] = useState<UserSettings>({ 
-    schedule: { monThu: 8.5, fri: 4, satSun: 0 },
-    leaveBalances: {}
-  });
-  
-  const [view, setView] = useState<'dashboard' | 'history' | 'operations' | 'settings' | 'mymoney'>('dashboard');
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success'>('idle');
-  
-  const [entryDate, setEntryDate] = useState(new Date().toLocaleDateString('fr-CA'));
-  const [entryStart, setEntryStart] = useState('08:00');
-  const [entryEnd, setEntryEnd] = useState('16:30');
-  const [entryType, setEntryType] = useState<SessionType>('work');
-  const [entryActivity, setEntryActivity] = useState('');
-
-  const [opStartDate, setOpStartDate] = useState(new Date().toLocaleDateString('fr-CA'));
-  const [opEndDate, setOpEndDate] = useState(new Date().toLocaleDateString('fr-CA'));
-  const [opLocation, setOpLocation] = useState('');
-
-  // History View State
-  const [expandedYear, setExpandedYear] = useState<number | null>(null);
-  const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
-
-  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
-  const [resetConfirm, setResetConfirm] = useState(false);
-
-  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<{ date: string; startTime: string; endTime: string; activity: string; } | null>(null);
-  const [activityText, setActivityText] = useState('');
-
-  useEffect(() => {
+  const [sessions, setSessions] = useState<WorkSession[]>(() => {
     let loadedSessions = Storage.loadSessions();
-    const loadedTransactions = Storage.loadTransactions();
-    let loadedSettings = Storage.loadSettings();
-    const loadedDraft = Storage.loadDraft();
-
-    setTransactions(loadedTransactions);
-
-    if (loadedDraft) {
-      if (loadedDraft.entryStart) setEntryStart(loadedDraft.entryStart);
-      if (loadedDraft.entryEnd) setEntryEnd(loadedDraft.entryEnd);
-      if (loadedDraft.entryType) setEntryType(loadedDraft.entryType);
-      if (loadedDraft.entryActivity) setEntryActivity(loadedDraft.entryActivity);
-    }
-
-    // 1. 5-Year Auto-Cleanup
     const fiveYearsAgo = new Date();
     fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
     const recentSessions = loadedSessions.filter(s => new Date(s.startTime) >= fiveYearsAgo);
-    
-    // Save immediately if data was cleaned
     if (recentSessions.length !== loadedSessions.length) {
-       loadedSessions = recentSessions;
-       Storage.saveSessions(loadedSessions);
-       console.log("Auto-cleanup: Removed sessions older than 5 years.");
+      loadedSessions = recentSessions;
+      Storage.saveSessions(loadedSessions);
     }
+    return loadedSessions;
+  });
 
-    const now = new Date();
-    const currentYear = now.getFullYear();
+  const [transactions, setTransactions] = useState<MoneyTransaction[]>(() => Storage.loadTransactions());
+
+  const [settings, setSettings] = useState<UserSettings>(() => {
+    let loadedSettings = Storage.loadSettings();
+    const currentYear = new Date().getFullYear();
     const balances = { ...loadedSettings.leaveBalances };
-    const used = DateService.calculateUsedLeave(loadedSessions);
     let changed = false;
 
-    // Automatically add current year if missing, with default 39 days
     if (balances[`ord_${currentYear}`] === undefined) {
       balances[`ord_${currentYear}`] = 39;
       changed = true;
@@ -83,8 +37,6 @@ const App: React.FC = () => {
       if (key.startsWith('ord_')) {
         const year = parseInt(key.split('_')[1]);
         const initial = balances[key];
-        
-        // Remove future years if they are 0
         if (year > currentYear && initial === 0) {
           delete balances[key];
           changed = true;
@@ -96,17 +48,109 @@ const App: React.FC = () => {
       loadedSettings = { ...loadedSettings, leaveBalances: balances };
       Storage.saveSettings(loadedSettings);
     }
+    return loadedSettings;
+  });
+  
+  const [view, setView] = useState<'dashboard' | 'history' | 'operations' | 'settings' | 'mymoney'>('dashboard');
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success'>('idle');
+  
+  // Always initialize displayed date to today on every fresh access
+  const [entryDate, setEntryDate] = useState(() => DateService.formatLocalIsoDate(new Date()));
 
-    setSessions(loadedSessions);
-    setSettings(loadedSettings);
-    
-    // Set default expanded year to current year
-    setExpandedYear(currentYear);
-  }, []);
+  // Initialize draft fields synchronously so entryStart is never overwritten with '08:00' on mount/StrictMode
+  const [entryStart, setEntryStart] = useState(() => {
+    const draft = Storage.loadDraft();
+    return draft?.entryStart || '08:00';
+  });
+  const [entryEnd, setEntryEnd] = useState(() => {
+    const draft = Storage.loadDraft();
+    return draft?.entryEnd ?? '16:30';
+  });
+  const [entryType, setEntryType] = useState<SessionType>(() => {
+    const draft = Storage.loadDraft();
+    return draft?.entryType || 'work';
+  });
+  const [entryActivity, setEntryActivity] = useState(() => {
+    const draft = Storage.loadDraft();
+    return draft?.entryActivity ?? '';
+  });
 
+  const [opStartDate, setOpStartDate] = useState(() => DateService.formatLocalIsoDate(new Date()));
+  const [opEndDate, setOpEndDate] = useState(() => DateService.formatLocalIsoDate(new Date()));
+  const [opLocation, setOpLocation] = useState('');
+
+  // History View State
+  const [expandedYear, setExpandedYear] = useState<number | null>(() => new Date().getFullYear());
+  const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
+
+  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
+  const [resetConfirm, setResetConfirm] = useState(false);
+
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{ date: string; startTime: string; endTime: string; activity: string; } | null>(null);
+  const [activityText, setActivityText] = useState('');
+
+  const lastDayRef = useRef<string>(DateService.formatLocalIsoDate(new Date()));
+  const wasHiddenRef = useRef<boolean>(false);
+
+  // Sync today's date & theme on every app access / PWA resume / midnight rollover
   useEffect(() => {
-    const timer = setInterval(() => setCurrentDate(new Date()), 60000);
-    return () => clearInterval(timer);
+    const applyTheme = (now: Date) => {
+      const hour = now.getHours();
+      const isNight = hour >= 18 || hour < 6;
+      if (isNight) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    };
+
+    const syncDateAndTheme = (forceResetDates: boolean) => {
+      const now = new Date();
+      const todayIso = DateService.formatLocalIsoDate(now);
+      setCurrentDate(now);
+      applyTheme(now);
+
+      if (forceResetDates || todayIso !== lastDayRef.current) {
+        lastDayRef.current = todayIso;
+        setEntryDate(todayIso);
+        setOpStartDate(todayIso);
+        setOpEndDate(todayIso);
+      }
+    };
+
+    syncDateAndTheme(false);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        wasHiddenRef.current = true;
+      } else if (document.visibilityState === 'visible') {
+        const returningFromBackground = wasHiddenRef.current;
+        wasHiddenRef.current = false;
+        syncDateAndTheme(returningFromBackground);
+      }
+    };
+
+    const handlePageShow = () => {
+      syncDateAndTheme(true);
+    };
+
+    const handleFocus = () => {
+      syncDateAndTheme(false);
+    };
+
+    const interval = setInterval(() => syncDateAndTheme(false), 60000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -117,25 +161,29 @@ const App: React.FC = () => {
     Storage.saveSettings(settings);
   }, [settings]);
 
-  // Dynamic Theme (Light during day, Dark at night)
   useEffect(() => {
-    const checkTheme = () => {
-      const hour = new Date().getHours();
-      const isNight = hour >= 18 || hour < 6;
-      if (isNight) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-    };
-    checkTheme();
-    const interval = setInterval(checkTheme, 60000); // Check every minute
-    return () => clearInterval(interval);
-  }, []);
+    Storage.saveDraft({ entryStart, entryEnd, entryType, entryActivity });
+  }, [entryStart, entryEnd, entryType, entryActivity]);
 
-  useEffect(() => {
-    Storage.saveDraft({ entryDate, entryStart, entryEnd, entryType, entryActivity });
-  }, [entryDate, entryStart, entryEnd, entryType, entryActivity]);
+  const updateEntryStart = (val: string) => {
+    setEntryStart(val);
+    Storage.saveDraft({ entryStart: val, entryEnd, entryType, entryActivity });
+  };
+
+  const updateEntryEnd = (val: string) => {
+    setEntryEnd(val);
+    Storage.saveDraft({ entryStart, entryEnd: val, entryType, entryActivity });
+  };
+
+  const updateEntryType = (val: SessionType) => {
+    setEntryType(val);
+    Storage.saveDraft({ entryStart, entryEnd, entryType: val, entryActivity });
+  };
+
+  const updateEntryActivity = (val: string) => {
+    setEntryActivity(val);
+    Storage.saveDraft({ entryStart, entryEnd, entryType, entryActivity: val });
+  };
 
   const handleAddManualSession = async () => {
     if (!entryDate) return;
@@ -176,11 +224,13 @@ const App: React.FC = () => {
     await new Promise(r => setTimeout(r, 400));
     setSessions(prev => [...prev, newSession]);
     setSaveStatus('success');
+    const todayIso = DateService.formatLocalIsoDate(new Date());
     setEntryActivity('');
     setEntryStart('08:00');
     setEntryEnd('16:30');
-    setEntryDate(new Date().toLocaleDateString('fr-CA'));
+    setEntryDate(todayIso);
     setEntryType('work');
+    Storage.saveDraft({ entryStart: '08:00', entryEnd: '16:30', entryType: 'work', entryActivity: '' });
     setTimeout(() => setSaveStatus('idle'), 2000);
   };
 
@@ -287,22 +337,22 @@ const App: React.FC = () => {
       const isZero = balance <= 0;
       const year = k.split('_')[1];
 
-      let borderClass = 'border-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.2)]';
-      let badgeClass = 'bg-cyan-500/20 border-cyan-400/40 text-cyan-400';
-      let numClass = 'text-cyan-300';
+      let borderClass = 'border-cyan-400/55 dark:border-cyan-400/30';
+      let badgeClass = 'bg-cyan-500/10 dark:bg-cyan-400/15 text-cyan-700 dark:text-cyan-300';
+      let numClass = 'text-cyan-700 dark:text-cyan-300';
 
       if (year === '2026' || year === '26') {
-        borderClass = 'border-blue-500 shadow-[0_0_15px_rgba(59,130,246,0.2)]';
-        badgeClass = 'bg-blue-500/20 border-blue-400/40 text-blue-400';
-        numClass = 'text-blue-300';
+        borderClass = 'border-blue-400/55 dark:border-blue-400/30';
+        badgeClass = 'bg-blue-500/10 dark:bg-blue-400/15 text-blue-700 dark:text-blue-300';
+        numClass = 'text-blue-700 dark:text-blue-300';
       } else if (year === '2024' || year === '24') {
-        borderClass = 'border-teal-500 shadow-[0_0_15px_rgba(20,184,166,0.2)]';
-        badgeClass = 'bg-teal-500/20 border-teal-400/40 text-teal-400';
-        numClass = 'text-teal-300';
+        borderClass = 'border-teal-400/55 dark:border-teal-400/30';
+        badgeClass = 'bg-teal-500/10 dark:bg-teal-400/15 text-teal-700 dark:text-teal-300';
+        numClass = 'text-teal-700 dark:text-teal-300';
       } else if (year !== '2025' && year !== '25') {
-        borderClass = 'border-sky-500 shadow-[0_0_15px_rgba(14,165,233,0.2)]';
-        badgeClass = 'bg-sky-500/20 border-sky-400/40 text-sky-400';
-        numClass = 'text-sky-300';
+        borderClass = 'border-sky-400/55 dark:border-sky-400/30';
+        badgeClass = 'bg-sky-500/10 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300';
+        numClass = 'text-sky-700 dark:text-sky-300';
       }
 
       list.push({
@@ -334,9 +384,9 @@ const App: React.FC = () => {
       balance: licBalance,
       initial: licInitial,
       subtitle: licZero ? `0 su ${licInitial} gg` : `Su ${licInitial} gg`,
-      borderClass: 'border-fuchsia-500 shadow-[0_0_15px_rgba(217,70,239,0.2)]',
-      badgeClass: 'bg-fuchsia-500/20 border-fuchsia-400/40 text-fuchsia-400',
-      numClass: 'text-fuchsia-300',
+      borderClass: 'border-fuchsia-400/55 dark:border-fuchsia-400/30',
+      badgeClass: 'bg-fuchsia-500/10 dark:bg-fuchsia-400/15 text-fuchsia-700 dark:text-fuchsia-300',
+      numClass: 'text-fuchsia-700 dark:text-fuchsia-300',
       isZero: licZero,
       sortOrder: 30
     });
@@ -356,9 +406,9 @@ const App: React.FC = () => {
       initial: recFestInitial,
       earned: recFestEarned,
       subtitle: recFestEarned > 0 ? `+${recFestEarned} mat. / Iniz. ${recFestInitial}` : (recFestZero ? `0 su ${recFestInitial} gg` : `Mat. + Iniziale`),
-      borderClass: 'border-orange-500 shadow-[0_0_15px_rgba(234,88,12,0.2)]',
-      badgeClass: 'bg-orange-500/20 border-orange-400/40 text-orange-400',
-      numClass: 'text-orange-300',
+      borderClass: 'border-orange-400/55 dark:border-orange-400/30',
+      badgeClass: 'bg-orange-500/10 dark:bg-orange-400/15 text-orange-700 dark:text-orange-300',
+      numClass: 'text-orange-700 dark:text-orange-300',
       isZero: recFestZero,
       sortOrder: 40
     });
@@ -378,9 +428,9 @@ const App: React.FC = () => {
       initial: comLogInitial,
       earned: comLogEarned,
       subtitle: comLogEarned > 0 ? `+${comLogEarned} mat. / Iniz. ${comLogInitial}` : (comLogZero ? `0 su ${comLogInitial} h` : `Su ${comLogInitial} h`),
-      borderClass: 'border-rose-500 shadow-[0_0_15px_rgba(244,63,94,0.2)]',
-      badgeClass: 'bg-rose-500/20 border-rose-400/40 text-rose-400',
-      numClass: 'text-rose-300',
+      borderClass: 'border-rose-400/55 dark:border-rose-400/30',
+      badgeClass: 'bg-rose-500/10 dark:bg-rose-400/15 text-rose-700 dark:text-rose-300',
+      numClass: 'text-rose-700 dark:text-rose-300',
       isZero: comLogZero,
       sortOrder: 50
     });
@@ -399,9 +449,9 @@ const App: React.FC = () => {
         balance: recCompBalance,
         initial: recCompInitial,
         subtitle: recCompZero ? `0 su ${recCompInitial} h` : `Su ${recCompInitial} h`,
-        borderClass: 'border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.2)]',
-        badgeClass: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-400',
-        numClass: 'text-emerald-300',
+        borderClass: 'border-emerald-400/55 dark:border-emerald-400/30',
+        badgeClass: 'bg-emerald-500/10 dark:bg-emerald-400/15 text-emerald-700 dark:text-emerald-300',
+        numClass: 'text-emerald-700 dark:text-emerald-300',
         isZero: recCompZero,
         sortOrder: 60
       });
@@ -502,7 +552,7 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-mesh-dark dark:bg-[#020617] text-slate-800 dark:text-slate-200 pb-20 md:pb-0 font-sans selection:bg-cyan-500/30 transition-colors duration-500">
+    <div className="min-h-screen overflow-x-clip bg-slate-50 dark:bg-mesh-dark dark:bg-[#020617] text-slate-800 dark:text-slate-200 pb-20 md:pb-0 font-sans selection:bg-cyan-500/30 transition-colors duration-500">
       <header className="glass-card border-b border-indigo-900/10 dark:border-white/10 sticky top-0 z-20 shadow-lg dark:shadow-xl transition-all duration-500">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -530,50 +580,50 @@ const App: React.FC = () => {
                       {/* Subtle thin separator when zeroed cards begin */}
                       {isFirstZero && activeSummaryCards.length > 0 && (
                         <div className="shrink-0 flex items-center px-0.5">
-                          <div className="w-[1px] h-10 bg-slate-800" />
+                          <div className="w-[1px] h-10 bg-slate-300/80 dark:bg-indigo-200/15" />
                         </div>
                       )}
 
                       {card.isZero ? (
                         /* Zeroed / Exhausted Card (automatically shifted to right, minimal & compact) */
                         <div 
-                          className="snap-center shrink-0 rounded-xl px-3 py-2 w-28 bg-slate-900/40 border border-slate-800 flex flex-col justify-between text-white relative transition-all duration-200 opacity-50 hover:opacity-90"
+                          className="snap-center shrink-0 rounded-2xl px-3 py-2 w-28 bg-[#eef2f9]/80 dark:bg-[#131b33]/50 border border-[#d6e0f0] dark:border-indigo-200/[0.06] flex flex-col justify-between relative transition-all duration-300 opacity-60 hover:opacity-95"
                         >
                           <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 truncate" style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif" }}>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-500 truncate" style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif" }}>
                               {card.label}
                             </span>
-                            <span className="text-[9px] font-bold text-slate-600">
+                            <span className="text-[9px] font-bold text-slate-400 dark:text-slate-600 tabular-nums">
                               0
                             </span>
                           </div>
                           <div>
-                            <div className="text-lg font-extrabold font-mono tracking-tight text-slate-500">
-                              0 <span className="text-[10px] font-semibold text-slate-600">{card.unit}</span>
+                            <div className="text-lg font-bold tabular-nums tracking-tight text-slate-500 dark:text-slate-500">
+                              0 <span className="text-[10px] font-medium text-slate-400 dark:text-slate-600">{card.unit}</span>
                             </div>
-                            <div className="text-[9px] text-slate-600 truncate mt-0.5 font-medium">
+                            <div className="text-[9px] text-slate-400 dark:text-slate-500 truncate mt-0.5 font-medium">
                               {card.subtitle}
                             </div>
                           </div>
                         </div>
                       ) : (
-                        /* Active Card: Compact, solid contour, vibrant */
+                        /* Active Card: Compact, dynamic Day (Porcelain) / Evening (Twilight Indigo) */
                         <div 
-                          className={`snap-center shrink-0 rounded-xl px-3 py-2 w-28 bg-slate-900 border-2 ${card.borderClass} flex flex-col justify-between text-white relative transition-all duration-200 hover:scale-[1.02] shadow-sm`}
+                          className={`snap-center shrink-0 rounded-2xl px-3 py-2 w-28 bg-[#f4f7fc] dark:bg-[#161f3b]/90 border ${card.borderClass} flex flex-col justify-between relative transition-all duration-300 shadow-sm shadow-indigo-950/[0.03] dark:shadow-none`}
                         >
                           <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 truncate" style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif" }}>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-indigo-200/80 truncate" style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif" }}>
                               {card.label}
                             </span>
-                            <div className={`p-1 rounded-md border ${card.badgeClass}`}>
+                            <div className={`p-1 rounded-lg ${card.badgeClass}`}>
                               <IconComponent size={12} />
                             </div>
                           </div>
                           <div>
-                            <div className={`text-xl font-black font-mono tracking-tight leading-none ${card.numClass}`}>
-                              {card.balance.toFixed(0)} <span className="text-[11px] font-semibold opacity-70">{card.unit}</span>
+                            <div className={`text-xl font-extrabold tabular-nums tracking-tight leading-none ${card.numClass}`}>
+                              {card.balance.toFixed(0)} <span className="text-[11px] font-semibold opacity-75">{card.unit}</span>
                             </div>
-                            <div className="text-[9px] text-slate-400 font-medium truncate mt-1">
+                            <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium truncate mt-1">
                               {card.subtitle}
                             </div>
                           </div>
@@ -585,81 +635,75 @@ const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Monte Ore Card: Modern, Compact with Solid Contours & Large Numbers */}
-            <div className={`relative overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-900 p-4 sm:p-5 text-white border-2 transition-all ${
-              totalBalance >= 0 
-                ? 'border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.22)]' 
-                : 'border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.22)]'
-            }`}>
-              <div className={`absolute -right-8 -bottom-8 w-40 h-40 rounded-full blur-2xl pointer-events-none ${
-                totalBalance >= 0 ? 'bg-emerald-500/10' : 'bg-rose-500/10'
-              }`}></div>
+            {/* Monte Ore Card: Dynamic Day (Ice-Periwinkle) / Evening (Midnight Indigo-Teal) */}
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#eef4ff] via-[#f4f7fd] to-[#e9f7f3] dark:from-[#151e3b] dark:via-[#182140] dark:to-[#112638] border border-[#c8d8f0] dark:border-indigo-300/[0.14] p-4 sm:p-5 text-slate-900 dark:text-slate-100 shadow-md shadow-indigo-950/[0.05] dark:shadow-xl dark:shadow-black/30 transition-colors duration-500">
+              <div className={`pointer-events-none absolute -right-12 -bottom-12 w-48 h-48 rounded-full blur-3xl ${
+                totalBalance >= 0 ? 'bg-emerald-400/[0.14] dark:bg-emerald-400/[0.09]' : 'bg-rose-400/[0.14] dark:bg-rose-400/[0.09]'
+              }`} />
               
               <div className="relative z-10 flex flex-col justify-between">
                 {/* Header Row */}
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
                       totalBalance >= 0 
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' 
-                        : 'bg-rose-500/15 border-rose-500/40 text-rose-400'
+                        ? 'bg-emerald-600/10 dark:bg-emerald-400/15 border-emerald-600/20 dark:border-emerald-300/25 text-emerald-700 dark:text-emerald-300' 
+                        : 'bg-rose-600/10 dark:bg-rose-400/15 border-rose-600/20 dark:border-rose-300/25 text-rose-700 dark:text-rose-300'
                     }`}>
-                      <Briefcase size={15} />
+                      <Briefcase size={16} />
                     </div>
-                    <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-slate-200" style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
+                    <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white" style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
                       Monte Ore
                     </span>
                   </div>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${
+                  <span className={`text-xs font-semibold shrink-0 ${
                     totalBalance >= 0 
-                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' 
-                      : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                      ? 'text-emerald-700 dark:text-emerald-300' 
+                      : 'text-rose-700 dark:text-rose-300'
                   }`}>
-                    {totalBalance >= 0 ? 'Attivo' : 'Disavanzo'}
+                    {totalBalance >= 0 ? 'In attivo' : 'In disavanzo'}
                   </span>
                 </div>
                 
                 {/* Big numbers below the label */}
-                <div className={`text-3xl sm:text-4xl font-black font-mono tracking-tight my-0.5 ${
+                <div className={`text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums my-0.5 ${
                   totalBalance >= 0 
-                    ? 'text-emerald-400 drop-shadow-[0_0_14px_rgba(52,211,153,0.35)]' 
-                    : 'text-rose-400 drop-shadow-[0_0_14px_rgba(244,63,94,0.35)]'
-                }`}>
+                    ? 'text-emerald-700 dark:text-emerald-300' 
+                    : 'text-rose-700 dark:text-rose-300'
+                }`} style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
                   {totalBalance > 0 ? '+' : ''}{totalBalance.toFixed(2)} h
                 </div>
                 
                 {/* Info subtitle */}
-                <div className="text-[11px] text-slate-400 mt-1 font-medium">
+                <div className="text-[11px] text-slate-600 dark:text-indigo-200/70 mt-1 font-medium">
                   Bilancio orario cumulativo rispetto al debito di servizio
                 </div>
               </div>
             </div>
 
-            {/* Nuova Registrazione Card: Solid Contours, Sleek Form & Matching Button */}
-            <div className="rounded-2xl sm:rounded-3xl bg-slate-900 border-2 border-indigo-500/50 shadow-[0_0_20px_rgba(99,102,241,0.18)] p-4 sm:p-5 text-white space-y-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+            {/* Nuova Registrazione Card: Soft Porcelain (Day) / Twilight Indigo (Evening) */}
+            <div className="rounded-3xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-4 sm:p-5 text-slate-900 dark:text-slate-100 space-y-4 overflow-hidden transition-colors duration-500">
+              <div className="flex items-center justify-between border-b border-slate-200/90 dark:border-indigo-200/[0.08] pb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border bg-indigo-500/20 border-indigo-400/40 text-indigo-300">
+                  <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-indigo-600/10 dark:bg-indigo-400/15 border border-indigo-600/15 dark:border-indigo-300/20 text-indigo-700 dark:text-indigo-300">
                     <Plus size={16} />
                   </div>
-                  <div>
-                    <h3 className="font-extrabold text-xs sm:text-sm uppercase tracking-wide text-slate-100" style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
-                      Nuova Registrazione
-                    </h3>
-                  </div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white" style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
+                    Nuova Registrazione
+                  </h3>
                 </div>
-                <span className="text-[10px] font-semibold text-indigo-300 bg-indigo-500/15 px-2 py-0.5 rounded-md border border-indigo-400/30">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-indigo-200/70">
                   Inserimento rapido
                 </span>
               </div>
 
-              <div className="space-y-3.5">
-                <div className="min-w-0">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 truncate">Tipo Attività</label>
+              <div className="space-y-3.5 min-w-0">
+                <div className="min-w-0 w-full overflow-hidden">
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">Tipo attività</label>
                   <select 
                     value={entryType} 
-                    onChange={e => setEntryType(e.target.value as SessionType)} 
-                    className="w-full min-w-0 p-2.5 sm:p-3 bg-slate-950/80 border-2 border-slate-700/90 rounded-xl text-sm font-semibold text-white focus:border-indigo-400 outline-none appearance-none transition-colors"
+                    onChange={e => updateEntryType(e.target.value as SessionType)} 
+                    className="w-full max-w-full min-w-0 h-[46px] px-3 bg-white/90 dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:border-indigo-500/60 dark:focus:border-indigo-400/60 outline-none appearance-none transition-colors"
                   >
                     <option value="work">💼 Lavoro</option>
                     <option value="com_log">📍 Com. Log.</option>
@@ -670,65 +714,65 @@ const App: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="min-w-0">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 truncate">Data</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                  <div className="min-w-0 w-full overflow-hidden">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">Data</label>
                     <input 
                       type="date" 
                       value={entryDate} 
                       onChange={e => setEntryDate(e.target.value)} 
-                      className="w-full min-w-0 p-2.5 sm:p-3 bg-slate-950/80 border-2 border-slate-700/90 rounded-xl text-sm font-semibold text-white outline-none focus:border-indigo-400 transition-colors"
+                      className="w-full max-w-full min-w-0 h-[46px] px-3 bg-white/90 dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors appearance-none"
                     />
                   </div>
                   {(entryType === 'work' || entryType === 'com_log') ? (
-                    <div className="flex gap-2.5 min-w-0">
-                      <div className="flex-1 min-w-0">
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 truncate">Inizio</label>
+                    <div className="grid grid-cols-2 gap-2.5 min-w-0 w-full">
+                      <div className="min-w-0 w-full overflow-hidden">
+                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">Inizio</label>
                         <input 
                           type="time" 
                           value={entryStart} 
-                          onChange={e => setEntryStart(e.target.value)} 
-                          className="w-full min-w-0 p-2.5 sm:p-3 bg-slate-950/80 border-2 border-slate-700/90 rounded-xl text-sm font-bold text-white outline-none focus:border-indigo-400 transition-colors text-center"
+                          onChange={e => updateEntryStart(e.target.value)} 
+                          className="w-full max-w-full min-w-0 h-[46px] px-2.5 bg-white/90 dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors text-center appearance-none"
                         />
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 truncate">Fine</label>
+                      <div className="min-w-0 w-full overflow-hidden">
+                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">Fine</label>
                         <input 
                           type="time" 
                           value={entryEnd} 
-                          onChange={e => setEntryEnd(e.target.value)} 
-                          className="w-full min-w-0 p-2.5 sm:p-3 bg-slate-950/80 border-2 border-slate-700/90 rounded-xl text-sm font-bold text-white outline-none focus:border-indigo-400 transition-colors text-center"
+                          onChange={e => updateEntryEnd(e.target.value)} 
+                          className="w-full max-w-full min-w-0 h-[46px] px-2.5 bg-white/90 dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors text-center appearance-none"
                         />
                       </div>
                     </div>
                   ) : (
-                    <div className="min-w-0">
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 opacity-0 hidden sm:block">Durata</label>
-                      <div className="flex h-[42px] sm:h-[46px] items-center justify-center text-xs sm:text-sm font-bold text-indigo-300 bg-indigo-500/15 border-2 border-indigo-500/40 rounded-xl px-4 truncate">
+                    <div className="min-w-0 w-full">
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 opacity-0 hidden sm:block">Durata</label>
+                      <div className="flex h-[46px] items-center justify-center text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-200 bg-indigo-600/10 dark:bg-indigo-400/15 border border-indigo-600/20 dark:border-indigo-300/25 rounded-2xl px-4 truncate">
                         Intera Giornata
                       </div>
                     </div>
                   )}
                 </div>
 
-                <div className="min-w-0">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 truncate">Note / Attività</label>
+                <div className="min-w-0 w-full overflow-hidden">
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">Note / Attività</label>
                   <input 
                     type="text" 
                     value={entryActivity} 
-                    onChange={e => setEntryActivity(e.target.value)} 
+                    onChange={e => updateEntryActivity(e.target.value)} 
                     placeholder="Cosa hai fatto oggi?" 
-                    className="w-full min-w-0 p-2.5 sm:p-3 bg-slate-950/80 border-2 border-slate-700/90 rounded-xl text-sm font-medium text-white placeholder-slate-500 outline-none focus:border-indigo-400 transition-colors"
+                    className="w-full max-w-full min-w-0 h-[46px] px-3.5 bg-white/90 dark:bg-[#0e1529]/80 border border-[#cfdbee] dark:border-indigo-200/[0.12] rounded-2xl text-base sm:text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:border-indigo-500/60 dark:focus:border-indigo-400/60 transition-colors"
                   />
                 </div>
 
                 <button 
                   onClick={handleAddManualSession} 
                   disabled={saveStatus !== 'idle'} 
-                  className={`w-full py-3.5 rounded-xl font-bold uppercase tracking-wider text-xs sm:text-sm transition-all shadow-lg active:scale-[0.98] border border-indigo-400/30 flex items-center justify-center gap-2 ${
+                  className={`w-full h-12 rounded-2xl font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${
                     saveStatus === 'success' 
-                      ? 'bg-emerald-500 text-white shadow-emerald-500/30' 
-                      : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-500 text-white shadow-[0_0_18px_rgba(99,102,241,0.25)]'
+                      ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950 shadow-md shadow-emerald-600/20' 
+                      : 'bg-indigo-600 hover:bg-indigo-500 dark:bg-indigo-500/90 dark:hover:bg-indigo-400 text-white shadow-md shadow-indigo-600/15 dark:shadow-indigo-950/40'
                   }`}
                 >
                   {saveStatus === 'saving' ? (
@@ -742,19 +786,19 @@ const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Andamento Ore Card: Solid Contours & Modern Header */}
-            <div className="rounded-2xl sm:rounded-3xl bg-slate-900 border-2 border-indigo-500/40 shadow-[0_0_20px_rgba(99,102,241,0.18)] p-4 sm:p-5 text-white transition-all">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border bg-indigo-500/20 border-indigo-400/40 text-indigo-300">
+            {/* Andamento Ore Card: Soft Porcelain (Day) / Twilight Indigo (Evening) */}
+            <div className="rounded-3xl bg-[#f4f7fc] dark:bg-[#161f3b]/90 border border-[#d6e0f0] dark:border-indigo-200/[0.09] shadow-sm shadow-indigo-950/[0.03] dark:shadow-none p-4 sm:p-5 text-slate-900 dark:text-slate-100 transition-colors duration-500">
+              <div className="flex items-center justify-between border-b border-slate-200/90 dark:border-indigo-200/[0.08] pb-3 mb-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-indigo-600/10 dark:bg-indigo-400/15 border border-indigo-600/15 dark:border-indigo-300/20 text-indigo-700 dark:text-indigo-300">
                     <BarChart2 size={15} />
                   </div>
-                  <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-slate-200" style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
+                  <span className="text-sm font-bold text-slate-900 dark:text-white" style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>
                     Andamento Ore & Attività
                   </span>
                 </div>
-                <span className="text-[10px] font-semibold text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-700/60 shrink-0">
-                  Ultimi 7 Giorni
+                <span className="text-[11px] font-medium text-slate-500 dark:text-indigo-200/70 shrink-0">
+                  Ultimi 7 giorni
                 </span>
               </div>
               <WorkChart sessions={sessions} settings={settings}/>
@@ -776,12 +820,16 @@ const App: React.FC = () => {
                <div className="flex items-center gap-2 mb-4 opacity-80"><MapPin size={20}/> <span className="text-xs font-bold uppercase tracking-widest">Totale Missioni</span></div>
                <div className="text-4xl font-black">{sessions.filter(s => s.type === 'operation').length}</div>
             </div>
-            <div className="glass-card bg-white dark:bg-slate-800/80 rounded-3xl p-6 shadow-md border border-emerald-100 dark:border-white/10 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <input type="date" value={opStartDate} onChange={e => setOpStartDate(e.target.value)} className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm"/>
-                <input type="date" value={opEndDate} onChange={e => setOpEndDate(e.target.value)} className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm"/>
+            <div className="glass-card bg-white dark:bg-slate-800/80 rounded-3xl p-6 shadow-md border border-emerald-100 dark:border-white/10 space-y-4 overflow-hidden">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                <div className="min-w-0 w-full overflow-hidden">
+                  <input type="date" value={opStartDate} onChange={e => setOpStartDate(e.target.value)} className="w-full max-w-full min-w-0 h-[46px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm appearance-none"/>
+                </div>
+                <div className="min-w-0 w-full overflow-hidden">
+                  <input type="date" value={opEndDate} onChange={e => setOpEndDate(e.target.value)} className="w-full max-w-full min-w-0 h-[46px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm appearance-none"/>
+                </div>
               </div>
-              <input type="text" value={opLocation} onChange={e => setOpLocation(e.target.value)} placeholder="Luogo Missione" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm"/>
+              <input type="text" value={opLocation} onChange={e => setOpLocation(e.target.value)} placeholder="Luogo Missione" className="w-full max-w-full min-w-0 h-[46px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm"/>
               <button onClick={handleAddOperation} className="w-full py-3 bg-emerald-600 text-white font-bold rounded-xl active:scale-95 transition-all shadow-md shadow-emerald-200">Salva Operazione</button>
             </div>
             <div className="space-y-3">

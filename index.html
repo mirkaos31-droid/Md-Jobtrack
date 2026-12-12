@@ -44,10 +44,20 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <style>
+      html {
+        color-scheme: light;
+        max-width: 100%;
+        overflow-x: clip;
+      }
+      html.dark {
+        color-scheme: dark;
+      }
       body { 
         font-family: 'Inter', sans-serif; 
         background-color: #f8fafc; /* Slate 50 */
         color: #0f172a;
+        max-width: 100%;
+        overflow-x: clip;
         transition: background-color 0.5s ease, color 0.5s ease;
       }
       html.dark body {
@@ -55,6 +65,40 @@
         color: #f8fafc;
       }
       .safe-area-pb { padding-bottom: env(safe-area-inset-bottom); }
+
+      /* iOS Safari / WebKit date & time input normalization */
+      input, select, textarea {
+        box-sizing: border-box;
+        max-width: 100%;
+      }
+      input[type="date"],
+      input[type="time"] {
+        -webkit-appearance: none;
+        appearance: none;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+      }
+      input[type="date"]::-webkit-date-and-time-value,
+      input[type="time"]::-webkit-date-and-time-value {
+        margin: 0;
+        width: 100%;
+        min-width: 0;
+        text-align: left;
+      }
+      input[type="time"].text-center {
+        justify-content: center;
+      }
+      input[type="time"].text-center::-webkit-date-and-time-value {
+        text-align: center;
+      }
+      input[type="date"]::-webkit-datetime-edit,
+      input[type="time"]::-webkit-datetime-edit {
+        padding: 0;
+      }
       
       /* Glassmorphism utilities */
       .glass-card {

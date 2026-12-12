@@ -10,7 +10,6 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     define: {
       // This is crucial: Vite replaces 'process.env.API_KEY' with the actual string value during build.
-      'process.env.API_KEY': JSON.stringify(env.API_KEY),
     },
   };
 });
